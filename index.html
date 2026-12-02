@@ -82,11 +82,12 @@ button:focus-visible { outline: 2px solid #fff1c3; outline-offset: 4px; }
   font: 600 1.3rem/1.1 ui-monospace, Consolas, monospace;
   font-variant-numeric: tabular-nums;
 }
-.health { position: relative; grid-template-columns: auto 1fr; align-items: baseline; gap: 7px; padding-bottom: 13px; }
+.health { position: relative; grid-template-columns: auto 1fr; align-items: baseline; gap: 7px; padding-bottom: 29px; }
 .health dd { font-size: .875rem; text-align: right; white-space: nowrap; }
-.health-track { position: absolute; right: 0; bottom: 0; left: 0; height: 7px; overflow: hidden; background: #234456; border-radius: 2px; }
+.health-track { position: absolute; right: 0; bottom: 16px; left: 0; height: 7px; overflow: hidden; background: #234456; border-radius: 2px; }
 #health-fill { display: block; width: 100%; height: 100%; background: #9ee4ae; transition: width .16s ease, background-color .16s ease; }
 #health-fill.low { background: #ed956f; }
+.recovery-status { position: absolute; right: 0; bottom: 0; color: #b8e9c6; font: .75rem/1.15 "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif; }
 
 .pause-button {
   display: grid;
@@ -133,6 +134,41 @@ canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%
 .top-right { top: 13px; right: 13px; border-top: 1px solid; border-right: 1px solid; }
 .bottom-left { bottom: 13px; left: 13px; border-bottom: 1px solid; border-left: 1px solid; }
 .bottom-right { bottom: 13px; right: 13px; border-bottom: 1px solid; border-right: 1px solid; }
+
+.zone-label {
+  position: absolute;
+  top: 22px;
+  left: 22px;
+  max-width: calc(100% - 44px);
+  margin: 0;
+  padding: 7px 10px;
+  border: 1px solid #adf0f059;
+  border-radius: 4px;
+  background: #0b273bc7;
+  color: #e1faf7;
+  font-size: .875rem;
+  pointer-events: none;
+}
+
+.boss-hud {
+  position: absolute;
+  z-index: 1;
+  top: 22px;
+  left: 50%;
+  width: min(330px, calc(100% - 44px));
+  padding: 8px 12px;
+  border: 1px solid #ffadb875;
+  border-radius: 5px;
+  background: #142037e8;
+  color: #ffe2da;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.boss-hud-heading { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; font-size: .875rem; }
+#boss-health { font: 600 .8125rem/1.4 ui-monospace, Consolas, monospace; white-space: nowrap; }
+.boss-track { height: 6px; overflow: hidden; border-radius: 2px; background: #4a314a; }
+#boss-fill { height: 100%; background: #fa8297; transition: width .14s ease; }
+.echo-status { color: #a4eff3; font-size: .8125rem; }
 
 .overlay {
   position: absolute;
@@ -252,6 +288,7 @@ kbd { display: inline-grid; min-width: 24px; height: 23px; place-items: center; 
   .pause-button { grid-column: 2; grid-row: 1; width: 43px; }
   .wordmark-icon { width: 36px; height: 36px; font-size: 22px; }
   .welcome { background: linear-gradient(90deg, #0c2640f4 0%, #0c2640e0 40%, #0c26404f 100%); }
+  .boss-hud { top: 69px; }
 }
 
 @media (max-width: 480px) {
@@ -264,7 +301,7 @@ kbd { display: inline-grid; min-width: 24px; height: 23px; place-items: center; 
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #health-fill, #xp-fill { transition: none; }
+  #health-fill, #xp-fill, #boss-fill { transition: none; }
 }
   </style>
 </head>
@@ -277,7 +314,11 @@ kbd { display: inline-grid; min-width: 24px; height: 23px; place-items: center; 
         <div class="metric"><dt>처치</dt><dd id="kills">0</dd></div>
         <div class="metric health">
           <dt>체력</dt>
-          <dd><span id="health-text">100 / 100</span><span class="health-track" role="progressbar" aria-label="체력" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="health-fill"></span></span></dd>
+          <dd>
+            <span id="health-text">100 / 100</span>
+            <span class="health-track" role="progressbar" aria-label="체력" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="health-fill"></span></span>
+            <span class="recovery-status" id="recovery-status">5초마다 +5 HP</span>
+          </dd>
         </div>
       </dl>
       <button class="pause-button" id="pause-button" type="button" aria-label="일시 정지" title="일시 정지 (Esc)" disabled><span aria-hidden="true"></span></button>
@@ -295,6 +336,11 @@ kbd { display: inline-grid; min-width: 24px; height: 23px; place-items: center; 
       <div class="arena-corner top-right" aria-hidden="true"></div>
       <div class="arena-corner bottom-left" aria-hidden="true"></div>
       <div class="arena-corner bottom-right" aria-hidden="true"></div>
+      <p class="zone-label" id="zone-label" hidden></p>
+      <div class="boss-hud" id="boss-hud" hidden>
+        <div class="boss-hud-heading"><strong id="boss-name"></strong><span id="boss-health"></span></div>
+        <div class="boss-track" id="boss-track" role="progressbar" aria-label="보스 체력" aria-valuemin="0"><div id="boss-fill"></div></div>
+      </div>
 
       <div class="overlay welcome" id="overlay">
         <section class="prompt" aria-labelledby="prompt-title">
@@ -310,7 +356,8 @@ kbd { display: inline-grid; min-width: 24px; height: 23px; place-items: center; 
     <footer class="controls">
       <div class="control"><span>이동</span><span class="key-group" aria-label="WASD"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span class="key-divider">또는</span><span class="key-group" aria-label="방향키"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span></div>
       <div class="control"><span>일시 정지</span><kbd>Esc</kbd></div>
-      <div class="weapon" title="가까운 몬스터를 자동으로 공격합니다"><span class="weapon-icon" aria-hidden="true">✦</span><span>수식 탄환</span><span class="weapon-mode">자동 공격</span></div>
+      <div class="weapon" title="자동으로 공격합니다"><span class="weapon-icon" aria-hidden="true">✦</span><span id="bolt-name">수식 탄환</span><span class="weapon-mode">자동 공격</span></div>
+      <div class="echo-status" id="echo-status" hidden></div>
     </footer>
   </main>
 
@@ -324,6 +371,8 @@ kbd { display: inline-grid; min-width: 24px; height: 23px; place-items: center; 
 "use strict";
 
 const PLAYER = { radius: 14, speed: 238, maxHealth: 100, invulnerability: .85 };
+const WORLD = { width: 6300, height: 4200 };
+const RECOVERY = { interval: 5, health: 5 };
 const ENEMIES = {
   patrick: { radius: 15, speed: 69, health: 14, damage: 12, xp: 1 },
   squidward: { radius: 12, speed: 119, health: 11, damage: 8, xp: 2 },
@@ -333,9 +382,23 @@ const BOLT = { radius: 4, speed: 520, damage: 14, cooldown: .58, lifetime: 1.65 
 const GEM = { radius: 6, attraction: 106, speed: 425 };
 const MAX_LEVEL = 100;
 const MAX_ABILITY_LEVEL = 8;
+const BOSS_INTERVAL = 10;
+const BOSS_WINDUP = 1;
+const DEPTHS = [
+  { name: "햇빛 바다", boss: "해파리 대왕", form: "jelly", glow: "#6fe7ed", water: ["#2c8293", "#226e83", "#174d67"] },
+  { name: "푸른 대륙붕", boss: "산호 집게 거수", form: "crab", glow: "#ffad8d", water: ["#285f91", "#214e75", "#143455"] },
+  { name: "황혼 수역", boss: "황혼 가오리", form: "ray", glow: "#b0bafa", water: ["#324e84", "#223b68", "#132a4b"] },
+  { name: "달빛 해곡", boss: "달빛 해파리", form: "jelly", glow: "#bfa4fa", water: ["#3a4380", "#282c59", "#182140"] },
+  { name: "남빛 해저", boss: "남빛 집게 거수", form: "crab", glow: "#79cdf5", water: ["#333d74", "#22284e", "#101c37"] },
+  { name: "한밤 수역", boss: "한밤 가오리", form: "ray", glow: "#9cdbf2", water: ["#253668", "#1b264a", "#11182f"] },
+  { name: "심해 평원", boss: "심해 해파리", form: "jelly", glow: "#75ebba", water: ["#1d425d", "#152d43", "#0a1a2e"] },
+  { name: "열수 협곡", boss: "열수 집게 거수", form: "crab", glow: "#ff986f", water: ["#442d55", "#2a213e", "#15152a"] },
+  { name: "해구 입구", boss: "해구 가오리", form: "ray", glow: "#6de8d2", water: ["#193944", "#112936", "#081a28"] },
+  { name: "심연 해구", boss: "심연의 왕", form: "ray", glow: "#fd90ce", water: ["#2a244b", "#1a1732", "#0b0c20"] },
+];
 const ABILITIES = {
-  bolt: { name: "수식 탄환", kind: "액티브", icon: "✦", description: "탄환의 대미지와 발사 빈도가 증가합니다." },
-  aura: { name: "도형 파동", kind: "액티브", icon: "△", description: "주변의 모든 몬스터에게 주기적으로 피해를 줍니다. 강화하면 범위와 대미지가 증가합니다." },
+  bolt: { name: "수식 탄환", kind: "액티브", icon: "✦", description: "탄환의 대미지와 발사 빈도가 증가합니다.", evolution: { partner: "clock", name: "해왕의 삼지창" } },
+  aura: { name: "도형 파동", kind: "액티브", icon: "△", description: "강화할수록 주변 적을 공격하는 파동의 범위와 대미지가 증가합니다.", evolution: { partner: "magnet", name: "심연 소용돌이" } },
   stride: { name: "가속 운동화", kind: "패시브", icon: "×", description: "기본 이동 속도의 6%만큼 빨라집니다." },
   heart: { name: "체력 부적", kind: "패시브", icon: "+", description: "최대 체력과 현재 체력이 12 증가합니다." },
   clock: { name: "집중 모래시계", kind: "패시브", icon: "÷", description: "무기의 기본 재사용 대기시간이 5.5%만큼 줄어듭니다." },
@@ -363,10 +426,15 @@ function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
+function isNearCamera({ x, y, radius = 0 }, camera, padding = 0) {
+  const margin = radius + padding;
+  return x + margin >= camera.x && x - margin <= camera.x + camera.width &&
+    y + margin >= camera.y && y - margin <= camera.y + camera.height;
+}
+
 class SurvivalRun {
   constructor(width, height, random = Math.random) {
-    this.width = width;
-    this.height = height;
+    this.resize(width, height);
     this.random = random;
     this.elapsed = 0;
     this.kills = 0;
@@ -377,12 +445,20 @@ class SurvivalRun {
     this.spawnCooldown = .15;
     this.shotCooldown = 0;
     this.auraCooldown = 0;
+    this.echoCooldown = 0;
+    this.echoRank = 0;
+    this.nextRecovery = RECOVERY.interval;
+    this.pendingBoss = false;
+    this.boss = null;
+    this.chests = [];
+    this.evolved = new Set();
+    this.notices = [];
     this.enemies = [];
     this.bolts = [];
     this.gems = [];
     this.effects = [];
     this.player = {
-      x: width / 2, y: height / 2,
+      x: WORLD.width / 2, y: WORLD.height / 2,
       radius: PLAYER.radius, health: PLAYER.maxHealth, invulnerability: 0,
       maxHealth: PLAYER.maxHealth,
       facing: 1, gait: 0,
@@ -397,14 +473,43 @@ class SurvivalRun {
     return 1 - .055 * this.abilities.clock;
   }
 
+  get depthIndex() {
+    return Math.floor((this.level - 1) / BOSS_INTERVAL);
+  }
+
+  get camera() {
+    const width = this.viewWidth;
+    const height = this.viewHeight;
+    return {
+      width, height,
+      x: clamp(this.player.x - width / 2, 0, Math.max(0, WORLD.width - width)),
+      y: clamp(this.player.y - height / 2, 0, Math.max(0, WORLD.height - height)),
+    };
+  }
+
   checkLevelUp() {
-    while (!this.levelUpChoices.length && this.level < MAX_LEVEL && this.xp >= this.xpRequired) {
+    while (!this.levelUpChoices.length && !this.pendingBoss && !this.boss &&
+        this.level < MAX_LEVEL && this.xp >= this.xpRequired) {
       this.xp -= this.xpRequired;
       this.level += 1;
+      this.evolveWeapons();
+      this.pendingBoss = this.level % BOSS_INTERVAL === 0;
       const available = Object.keys(ABILITIES).filter(id => this.abilities[id] < MAX_ABILITY_LEVEL);
       this.levelUpChoices = shuffle(available, this.random).slice(0, 3);
     }
-    if (this.level === MAX_LEVEL) this.xp = 0;
+    if (this.level === MAX_LEVEL) {
+      this.xp = 0;
+      this.gems.length = 0;
+    }
+  }
+
+  evolveWeapons() {
+    for (const [id, { evolution }] of Object.entries(ABILITIES)) {
+      if (!evolution || this.evolved.has(id) || this.abilities[id] !== MAX_ABILITY_LEVEL ||
+          this.abilities[evolution.partner] !== MAX_ABILITY_LEVEL) continue;
+      this.evolved.add(id);
+      this.notices.push(`${evolution.name}으로 진화했습니다.`);
+    }
   }
 
   resolveLevelUp(id, correct) {
@@ -422,33 +527,8 @@ class SurvivalRun {
   }
 
   resize(width, height) {
-    const dx = (width - this.width) / 2;
-    const dy = (height - this.height) / 2;
-    this.width = width;
-    this.height = height;
-    for (const group of [[this.player], this.enemies, this.bolts, this.gems, this.effects]) {
-      for (const item of group) {
-        item.x += dx;
-        item.y += dy;
-      }
-    }
-    this.keepPlayerInField();
-    for (const gem of this.gems) this.keepGemInField(gem);
-  }
-
-  keepGemInField(gem) {
-    const marginX = Math.min(gem.radius, this.width / 2);
-    const marginY = Math.min(gem.radius, this.height / 2);
-    gem.x = clamp(gem.x, marginX, this.width - marginX);
-    gem.y = clamp(gem.y, marginY, this.height - marginY);
-  }
-
-  keepPlayerInField() {
-    const player = this.player;
-    const marginX = Math.min(player.radius + 4, this.width / 2);
-    const marginY = Math.min(player.radius + 4, this.height / 2);
-    player.x = clamp(player.x, marginX, this.width - marginX);
-    player.y = clamp(player.y, marginY, this.height - marginY);
+    this.viewWidth = width;
+    this.viewHeight = height;
   }
 
   movePlayer(dt, horizontal, vertical) {
@@ -464,39 +544,66 @@ class SurvivalRun {
     const distance = speed * dt / Math.max(1, magnitude);
     const previousX = player.x;
     const previousY = player.y;
-    player.x += horizontal * distance;
-    player.y += vertical * distance;
-    this.keepPlayerInField();
+    const margin = player.radius + 4;
+    player.x = clamp(player.x + horizontal * distance, margin, WORLD.width - margin);
+    player.y = clamp(player.y + vertical * distance, margin, WORLD.height - margin);
     if (horizontal) player.facing = Math.sign(horizontal);
     const moved = player.x !== previousX || player.y !== previousY;
     player.gait = moved ? player.gait + dt : 0;
   }
 
-  spawnEnemy() {
+  spawnPosition(radius, camera) {
+    const padding = radius + 24;
+    const edgePosition = this.random();
+    const across = camera.x + edgePosition * camera.width;
+    const down = camera.y + edgePosition * camera.height;
+    const positions = [
+      [across, camera.y - padding], [across, camera.y + camera.height + padding],
+      [camera.x - padding, down], [camera.x + camera.width + padding, down],
+    ];
+    const inside = positions.filter(([x, y]) => x >= 0 && x <= WORLD.width && y >= 0 && y <= WORLD.height);
+    const options = inside.length ? inside : positions;
+    const [x, y] = options[Math.floor(this.random() * options.length)];
+    return { x, y };
+  }
+
+  spawnEnemy(camera = this.camera) {
     const roll = this.elapsed >= 11 ? this.random() : 1;
     let type = roll < .29 ? "squidward" : "patrick";
     if (this.elapsed >= 22 && roll >= .29 && roll < .45) type = "krabs";
     const stats = ENEMIES[type];
-    const padding = stats.radius + 24;
-    const horizontalEdge = this.random() < this.width / (this.width + this.height);
-    const farEdge = this.random() < .5;
-    const edgePosition = this.random();
-    const x = horizontalEdge ? edgePosition * this.width : farEdge ? this.width + padding : -padding;
-    const y = horizontalEdge ? farEdge ? this.height + padding : -padding : edgePosition * this.height;
     this.enemies.push({
-      ...stats, x, y, type,
+      ...stats, ...this.spawnPosition(stats.radius, camera), type,
       speed: stats.speed + Math.min(48, this.elapsed * .52),
       phase: this.random() * Math.PI * 2,
     });
   }
 
-  moveEnemies(dt) {
+  spawnBoss(camera) {
+    const tier = this.depthIndex;
+    const radius = 37 + tier;
+    const health = 180 + tier * 100;
+    this.boss = {
+      ...this.spawnPosition(radius, camera), type: "boss", tier, radius,
+      health, maxHealth: health, speed: 105 + tier * 8, damage: 19 + tier * 2, xp: 4 + tier * 2,
+      phase: 0, attackIn: 4.2, attackRadius: 132 + tier * 8,
+    };
+    this.pendingBoss = false;
+    this.enemies.push(this.boss);
+  }
+
+  moveEnemies(dt, camera = this.camera) {
     for (const enemy of this.enemies) {
       const dx = this.player.x - enemy.x;
       const dy = this.player.y - enemy.y;
       const distance = Math.hypot(dx, dy);
       if (!distance) continue;
-      const step = Math.min(distance, enemy.speed * dt) / distance;
+      let speed = enemy.speed;
+      if (enemy === this.boss) {
+        if (!isNearCamera(enemy, camera)) speed = PLAYER.speed * 1.65;
+        else if (enemy.attackIn <= BOSS_WINDUP) speed = 0;
+      }
+      const step = Math.min(distance, speed * dt) / distance;
       enemy.x += dx * step;
       enemy.y += dy * step;
     }
@@ -520,38 +627,68 @@ class SurvivalRun {
     }
   }
 
-  fireBolt() {
+  fireBolt(camera = this.camera) {
     const player = this.player;
     let target = null;
     let nearest = (BOLT.speed * BOLT.lifetime) ** 2;
-    for (const enemy of this.enemies) {
-      if (enemy.x + enemy.radius < 0 || enemy.x - enemy.radius > this.width ||
-          enemy.y + enemy.radius < 0 || enemy.y - enemy.radius > this.height) continue;
-      const squared = distanceSquared(player, enemy);
-      if (squared >= nearest) continue;
-      nearest = squared;
-      target = enemy;
+    if (this.boss && isNearCamera(this.boss, camera)) {
+      const distance = distanceSquared(player, this.boss);
+      if (distance < (BOLT.speed * BOLT.lifetime) ** 2) {
+        target = this.boss;
+        nearest = distance;
+      }
+    }
+    if (!target) {
+      for (const enemy of this.enemies) {
+        if (!isNearCamera(enemy, camera)) continue;
+        const squared = distanceSquared(player, enemy);
+        if (squared >= nearest) continue;
+        nearest = squared;
+        target = enemy;
+      }
     }
     if (!target) return;
 
     const distance = Math.sqrt(nearest);
     const dx = distance ? (target.x - player.x) / distance : player.facing;
     const dy = distance ? (target.y - player.y) / distance : 0;
-    this.bolts.push({ x: player.x, y: player.y, dx, dy, radius: BOLT.radius, ttl: BOLT.lifetime });
+    const evolved = this.evolved.has("bolt");
+    const offsets = evolved ? [-.17, 0, .17] : [0];
+    const angle = Math.atan2(dy, dx);
+    for (const offset of offsets) {
+      this.bolts.push({
+        x: player.x, y: player.y, dx: Math.cos(angle + offset), dy: Math.sin(angle + offset),
+        radius: BOLT.radius, ttl: BOLT.lifetime, evolved,
+      });
+    }
     const ranks = this.abilities.bolt - 1;
     this.shotCooldown = BOLT.cooldown * (1 - .045 * ranks) * this.cooldownMultiplier;
   }
 
   hitEnemy(enemy, damage) {
+    if (enemy.health <= 0) return;
     enemy.health -= damage;
     this.effects.push({ x: enemy.x, y: enemy.y, type: enemy.type, ttl: .27 });
     if (enemy.health > 0) return;
 
     this.kills += 1;
+    if (enemy === this.boss) {
+      const radius = 16;
+      this.chests.push({
+        x: clamp(enemy.x, radius, WORLD.width - radius),
+        y: clamp(enemy.y, radius, WORLD.height - radius),
+        radius,
+      });
+      this.boss = null;
+      this.notices.push("보스를 격파했습니다. 금빛 보물상자에 다가가세요.");
+    }
     if (this.level === MAX_LEVEL) return;
-    const gem = { x: enemy.x, y: enemy.y, radius: GEM.radius, xp: enemy.xp, attracted: false };
-    this.keepGemInField(gem);
-    this.gems.push(gem);
+    const radius = GEM.radius;
+    this.gems.push({
+      x: clamp(enemy.x, radius, WORLD.width - radius),
+      y: clamp(enemy.y, radius, WORLD.height - radius),
+      radius, xp: enemy.xp, attracted: false,
+    });
   }
 
   moveBolts(dt) {
@@ -561,7 +698,7 @@ class SurvivalRun {
       bolt.ttl -= dt;
       const target = this.enemies.find(enemy => enemy.health > 0 && overlaps(bolt, enemy));
       if (!target) continue;
-      this.hitEnemy(target, BOLT.damage + 5 * (this.abilities.bolt - 1));
+      this.hitEnemy(target, BOLT.damage + 5 * (this.abilities.bolt - 1) + (bolt.evolved ? 15 : 0));
       bolt.ttl = 0;
     }
     this.bolts = this.bolts.filter(bolt => bolt.ttl > 0);
@@ -573,26 +710,45 @@ class SurvivalRun {
     this.auraCooldown = Math.max(0, this.auraCooldown - dt);
     if (this.auraCooldown > 0) return;
 
-    const aura = { x: this.player.x, y: this.player.y, radius: 70 + 9 * (rank - 1) };
-    const targets = this.enemies.filter(enemy => enemy.health > 0 && overlaps(aura, enemy));
+    const evolved = this.evolved.has("aura");
+    const radius = 70 + 9 * (rank - 1) + (evolved ? 48 : 0);
+    const damage = 16 + 4 * (rank - 1) + (evolved ? 32 : 0);
+    if (this.emitWave(radius, damage, evolved ? "vortex" : "aura")) this.auraCooldown = 1.7 * this.cooldownMultiplier;
+  }
+
+  pulseEcho(dt) {
+    if (!this.echoRank) return;
+    this.echoCooldown = Math.max(0, this.echoCooldown - dt);
+    if (this.echoCooldown > 0) return;
+
+    const radius = 158 + this.echoRank * 12;
+    const damage = 24 + this.echoRank * 12;
+    if (this.emitWave(radius, damage, "echo")) this.echoCooldown = 3.2 * this.cooldownMultiplier;
+  }
+
+  emitWave(radius, damage, type) {
+    const wave = { x: this.player.x, y: this.player.y, radius };
+    const targets = this.enemies.filter(enemy => enemy.health > 0 && overlaps(wave, enemy));
     if (!targets.length) return;
-    for (const enemy of targets) this.hitEnemy(enemy, 16 + 4 * (rank - 1));
-    this.effects.push({ ...aura, type: "aura", ttl: .42 });
-    this.auraCooldown = 1.7 * this.cooldownMultiplier;
+    for (const enemy of targets) this.hitEnemy(enemy, damage);
+    this.effects.push({ ...wave, type, ttl: .42 });
+    return true;
   }
 
   collectGems(dt) {
     const player = this.player;
     const attraction = GEM.attraction + 18 * this.abilities.magnet;
+    const attractionSquared = attraction ** 2;
     let gained = 0;
     this.gems = this.gems.filter(gem => {
-      const distance = Math.hypot(player.x - gem.x, player.y - gem.y);
-      if (distance <= player.radius + gem.radius) {
+      const squared = distanceSquared(player, gem);
+      if (squared <= (player.radius + gem.radius) ** 2) {
         gained += gem.xp;
         return false;
       }
-      if (gem.attracted || distance <= attraction) {
+      if (gem.attracted || squared <= attractionSquared) {
         gem.attracted = true;
+        const distance = Math.sqrt(squared);
         const step = Math.min(distance, GEM.speed * dt) / distance;
         gem.x += (player.x - gem.x) * step;
         gem.y += (player.y - gem.y) * step;
@@ -600,22 +756,57 @@ class SurvivalRun {
       return true;
     });
 
-    if (gained) {
-      this.xp += gained;
-      this.checkLevelUp();
-      if (this.level === MAX_LEVEL) this.gems = [];
-    }
+    this.xp += gained;
+  }
+
+  collectChests() {
+    this.chests = this.chests.filter(chest => {
+      if (!overlaps(this.player, chest)) return true;
+      this.echoRank += 1;
+      this.echoCooldown = 0;
+      const action = this.echoRank === 1 ? "획득" : "강화";
+      this.notices.push(`심해의 메아리 레벨 ${this.echoRank} ${action}! 주변 적을 자동으로 공격합니다.`);
+      this.evolveWeapons();
+      return false;
+    });
+  }
+
+  bossAttack(dt, camera) {
+    const boss = this.boss;
+    if (!boss || !isNearCamera(boss, camera)) return;
+    boss.attackIn -= dt;
+    if (boss.attackIn > 0) return;
+
+    boss.attackIn = 5.6 - boss.tier * .2;
+    const wave = { x: boss.x, y: boss.y, radius: boss.attackRadius };
+    this.effects.push({ ...wave, type: "boss-wave", ttl: .42 });
+    if (overlaps(this.player, wave)) this.hurtPlayer(18 + boss.tier * 2);
   }
 
   takeContactDamage() {
+    if (this.player.invulnerability > 0) return;
+    const enemy = this.enemies.find(candidate => overlaps(this.player, candidate));
+    if (enemy) this.hurtPlayer(enemy.damage);
+  }
+
+  hurtPlayer(damage) {
     const player = this.player;
     if (player.invulnerability > 0) return;
-    const enemy = this.enemies.find(candidate => overlaps(player, candidate));
-    if (!enemy) return;
-
-    player.health = Math.max(0, player.health - enemy.damage);
+    player.health = Math.max(0, player.health - damage);
     player.invulnerability = PLAYER.invulnerability;
     this.effects.push({ x: player.x, y: player.y, type: "hit", ttl: .27 });
+  }
+
+  recoverHealth() {
+    if (this.elapsed + 1e-7 < this.nextRecovery) return;
+
+    const intervals = Math.floor((this.elapsed - this.nextRecovery + 1e-7) / RECOVERY.interval) + 1;
+    this.nextRecovery += intervals * RECOVERY.interval;
+    const player = this.player;
+    const amount = Math.min(player.maxHealth - player.health, intervals * RECOVERY.health);
+    if (amount <= 0) return;
+    player.health += amount;
+    this.effects.push({ x: player.x, y: player.y, type: "recovery", amount, ttl: .9 });
   }
 
   step(dt, horizontal = 0, vertical = 0) {
@@ -623,20 +814,30 @@ class SurvivalRun {
 
     this.elapsed += dt;
     this.movePlayer(dt, horizontal, vertical);
+    const camera = this.camera;
+    this.enemies = this.enemies.filter(enemy => enemy === this.boss || isNearCamera(enemy, camera, 580));
+    if (this.pendingBoss) this.spawnBoss(camera);
     this.spawnCooldown -= dt;
     if (this.spawnCooldown <= 0) {
-      if (this.enemies.length < 100) this.spawnEnemy();
-      this.spawnCooldown += Math.max(.19, .94 - this.elapsed * .013);
+      if (this.enemies.length < 100) this.spawnEnemy(camera);
+      this.spawnCooldown += Math.max(.19, .94 - this.elapsed * .013) * (this.boss ? 1.45 : 1);
     }
 
-    this.moveEnemies(dt);
+    this.moveEnemies(dt, camera);
     this.shotCooldown = Math.max(0, this.shotCooldown - dt);
-    if (this.shotCooldown === 0) this.fireBolt();
+    if (this.shotCooldown === 0) this.fireBolt(camera);
     this.moveBolts(dt);
     this.pulseAura(dt);
+    this.pulseEcho(dt);
     this.enemies = this.enemies.filter(enemy => enemy.health > 0);
-    this.takeContactDamage();
-    if (this.player.health > 0) this.collectGems(dt);
+    this.bossAttack(dt, camera);
+    if (this.player.health > 0) this.takeContactDamage();
+    if (this.player.health > 0) {
+      this.recoverHealth();
+      this.collectGems(dt);
+      this.collectChests();
+      this.checkLevelUp();
+    }
 
     for (const effect of this.effects) effect.ttl -= dt;
     this.effects = this.effects.filter(effect => effect.ttl > 0);
@@ -870,6 +1071,37 @@ function createCharacterSprites() {
     krabs: render(paintKrabs),
   };
 }
+
+function createBossSprite({ form, glow }) {
+  const sprite = document.createElement("canvas");
+  sprite.width = CHARACTER_WIDTH * 2;
+  sprite.height = CHARACTER_HEIGHT * 2;
+  const ctx = sprite.getContext("2d");
+  ctx.scale(2, 2);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  if (form === "jelly") {
+    paintShape(ctx, "M21 58 Q7 70 24 80 Q31 86 25 99 M35 57 Q26 71 38 77 Q46 85 37 94 M47 59 Q56 72 46 86 Q42 93 46 100 M59 57 Q70 70 61 81 Q55 91 63 96 M71 57 Q84 72 72 83 Q68 90 71 97", null, glow, 4);
+    paintShape(ctx, "M7 53 Q9 16 45 12 Q81 14 85 53 Q86 65 71 62 Q63 69 53 64 Q45 72 36 64 Q26 68 20 62 Q5 64 7 53 Z", "#24385e", glow, 2.5);
+    paintShape(ctx, "M15 45 Q25 20 45 19 Q70 21 79 43 Q68 34 57 38 Q40 28 15 45 Z", `${glow}65`, null);
+    paintEllipse(ctx, 45, 33, 5, 6, glow);
+  } else if (form === "crab") {
+    paintShape(ctx, "M25 69 L8 78 L10 88 M32 77 L21 93 L27 99 M66 69 L83 78 L81 88 M60 77 L71 93 L65 99", null, glow, 4);
+    paintShape(ctx, "M21 65 Q7 59 4 45 Q2 33 10 29 L16 40 Q20 35 18 26 Q26 18 32 34 Q37 52 21 65 Z M71 65 Q85 59 88 45 Q90 33 82 29 L76 40 Q72 35 74 26 Q66 18 60 34 Q55 52 71 65 Z", "#733a51", glow, 2.3);
+    paintShape(ctx, "M18 61 Q21 38 37 33 L41 24 L46 31 L52 23 L56 33 Q75 39 74 64 Q72 87 46 85 Q19 87 18 61 Z", "#4c3051", glow, 2.5);
+    paintShape(ctx, "M27 49 L35 39 L45 43 L57 38 L65 48 L55 50 L46 48 L36 50 Z", `${glow}70`, null);
+  } else {
+    paintShape(ctx, "M45 68 Q55 83 49 91 Q44 99 57 102", null, glow, 3.3);
+    paintShape(ctx, "M6 51 L2 29 Q26 42 33 26 L37 13 L46 22 L55 13 L59 26 Q66 42 90 29 L85 53 Q79 71 62 69 Q50 87 45 76 Q40 85 29 69 Q13 71 6 51 Z", "#302846", glow, 2.4);
+    paintShape(ctx, "M7 40 Q25 50 34 39 L30 56 Q18 60 7 40 Z M85 40 Q67 50 58 39 L62 56 Q74 60 85 40 Z", `${glow}65`, null);
+    paintShape(ctx, "M46 31 L51 37 L46 42 L41 37 Z", glow, null);
+  }
+
+  paintShape(ctx, "M29 49 L42 53 Q39 62 31 57 Z M63 49 L50 53 Q53 62 61 57 Z", "#fff9df", null);
+  paintShape(ctx, "M37 65 Q46 61 56 65", null, glow, 1.8);
+  return sprite;
+}
 </script>
 <script>
 "use strict";
@@ -881,6 +1113,27 @@ const WATER_DETAILS = [
   [.89, .84, 1.1, "#b784a9"], [.967, .67, .72, "#5eb09d"],
   [.72, .93, .6, "#58a5bc"], [.96, .17, .56, "#b67d9b"],
 ];
+const SEABED_TILE_SIZE = 350;
+const SEABED_CACHE_LIMIT = 48;
+const REGION_WIDTH = WORLD.width / 3;
+const REGION_HEIGHT = WORLD.height / 3;
+const OCEAN_REGIONS = [
+  { name: "물결 해초숲", tint: "#277c6b", accent: "#68bba5", scenery: "kelp" },
+  { name: "햇살 모래밭", tint: "#557e99", accent: "#94cbd0", scenery: "rocks" },
+  { name: "분홍 산호초", tint: "#844b87", accent: "#dc92b9", scenery: "coral" },
+  { name: "에메랄드 해초밭", tint: "#24887c", accent: "#68c2a4", scenery: "kelp" },
+  { name: "푸른 모래벌판", tint: "#2e7ea6", accent: "#74aec3", scenery: "coral" },
+  { name: "보랏빛 산호정원", tint: "#5d5695", accent: "#b6a2d8", scenery: "coral" },
+  { name: "조개 모래톱", tint: "#496e8a", accent: "#9ebdc8", scenery: "rocks" },
+  { name: "청록 바위지대", tint: "#226674", accent: "#69aab1", scenery: "rocks" },
+  { name: "심해 해초숲", tint: "#2d5c77", accent: "#74a6b0", scenery: "kelp" },
+];
+
+function oceanRegionAt(x, y) {
+  const column = clamp(Math.floor(x / REGION_WIDTH), 0, 2);
+  const row = clamp(Math.floor(y / REGION_HEIGHT), 0, 2);
+  return OCEAN_REGIONS[row * 3 + column];
+}
 
 function tileNoise(x, y, seed) {
   let hash = Math.imul(x + 71 + seed * 31, 374761393) + Math.imul(y + 217, 668265263);
@@ -893,7 +1146,11 @@ class ArenaView {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.floor = document.createElement("canvas");
+    this.depthIndex = 0;
+    this.water = this.paintWorldWater(this.depthIndex);
+    this.seabed = new Map();
     this.sprites = createCharacterSprites();
+    this.bossSprites = new Map();
     this.resize();
   }
 
@@ -965,6 +1222,111 @@ class ArenaView {
     ctx.fillRect(0, 0, width, height);
   }
 
+  paintWorldWater(depthIndex) {
+    const map = document.createElement("canvas");
+    const scale = .1;
+    map.width = WORLD.width * scale;
+    map.height = WORLD.height * scale;
+    const ctx = map.getContext("2d");
+    ctx.scale(scale, scale);
+    const water = ctx.createLinearGradient(0, 0, WORLD.width * .64, WORLD.height);
+    const [shallow, middle, deep] = DEPTHS[depthIndex].water;
+    water.addColorStop(0, shallow);
+    water.addColorStop(.55, middle);
+    water.addColorStop(1, deep);
+    ctx.fillStyle = water;
+    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+
+    const radius = Math.hypot(REGION_WIDTH, REGION_HEIGHT) * .67;
+    OCEAN_REGIONS.forEach(({ tint }, index) => {
+      const x = (index % 3 + .5) * REGION_WIDTH;
+      const y = (Math.floor(index / 3) + .5) * REGION_HEIGHT;
+      const bloom = ctx.createRadialGradient(x, y, 0, x, y, radius);
+      const strength = .65 - depthIndex * .053;
+      bloom.addColorStop(0, `${tint}${Math.round(strength * 255).toString(16).padStart(2, "0")}`);
+      bloom.addColorStop(.48, `${tint}${Math.round(strength * 150).toString(16).padStart(2, "0")}`);
+      bloom.addColorStop(1, `${tint}00`);
+      ctx.fillStyle = bloom;
+      ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+    });
+    return map;
+  }
+
+  setDepth(index) {
+    if (this.depthIndex === index) return;
+    this.depthIndex = index;
+    this.water = this.paintWorldWater(index);
+    this.seabed.clear();
+  }
+
+  seabedTile(column, row) {
+    const key = `${column},${row}`;
+    const cached = this.seabed.get(key);
+    if (cached) return cached;
+
+    const tile = document.createElement("canvas");
+    const size = SEABED_TILE_SIZE;
+    tile.width = tile.height = size;
+    const ctx = tile.getContext("2d");
+    ctx.lineCap = "round";
+    const region = oceanRegionAt((column + .5) * size, (row + .5) * size);
+    const glow = DEPTHS[this.depthIndex].glow;
+    ctx.globalAlpha = 1 - this.depthIndex * .05;
+
+    for (let i = 0; i < 18; i += 1) {
+      const x = 6 + tileNoise(column, row, i * 3) * (size - 92);
+      const y = 12 + tileNoise(column, row, i * 3 + 1) * (size - 24);
+      const length = 25 + tileNoise(column, row, i * 3 + 2) * 56;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + length * .52, y - 12, x + length, y + 2);
+      ctx.strokeStyle = i % 3 ? "#b4f5e625" : "#d0faee38";
+      ctx.lineWidth = i % 3 ? 1 : 1.6;
+      ctx.stroke();
+      paintEllipse(ctx, x + 11, y + 6, 2, 1, "#d0faee43");
+      paintEllipse(ctx, x + 29, y - 7, 1.5, 1, "#d0faee35");
+    }
+
+    const x = 60 + tileNoise(column, row, 61) * (size - 120);
+    const y = 110 + tileNoise(column, row, 62) * (size - 136);
+    const scale = .67 + tileNoise(column, row, 63) * .48;
+    const accent = this.depthIndex >= 4 ? glow : region.accent;
+    if (region.scenery === "kelp") this.paintKelp(ctx, x, y, scale, accent);
+    else if (region.scenery === "coral") this.paintCoral(ctx, x, y, scale, accent);
+    else this.paintRocks(ctx, x, y, scale, accent);
+    if (this.depthIndex >= 4) {
+      for (let i = 0; i < 7; i += 1) {
+        const pointX = x + tileNoise(column, row, 66 + i * 2) * 60 - 30;
+        const pointY = y - tileNoise(column, row, 67 + i * 2) * 88;
+        paintEllipse(ctx, pointX, pointY, 4, 4, `${glow}35`);
+        paintEllipse(ctx, pointX, pointY, 1.5, 1.5, glow);
+      }
+    }
+    this.paintBubble(ctx, size - x, size - y, 4 + tileNoise(column, row, 64) * 6);
+
+    if (this.seabed.size >= SEABED_CACHE_LIMIT) this.seabed.delete(this.seabed.keys().next().value);
+    this.seabed.set(key, tile);
+    return tile;
+  }
+
+  drawWorldFloor(camera) {
+    const ctx = this.ctx;
+    ctx.fillStyle = "#0b2841";
+    ctx.fillRect(camera.x, camera.y, camera.width, camera.height);
+    ctx.drawImage(this.water, 0, 0, WORLD.width, WORLD.height);
+
+    const size = SEABED_TILE_SIZE;
+    const firstColumn = Math.floor(camera.x / size);
+    const firstRow = Math.floor(camera.y / size);
+    const endColumn = Math.ceil(Math.min(WORLD.width, camera.x + camera.width) / size);
+    const endRow = Math.ceil(Math.min(WORLD.height, camera.y + camera.height) / size);
+    for (let row = firstRow; row < endRow; row += 1) {
+      for (let column = firstColumn; column < endColumn; column += 1) {
+        ctx.drawImage(this.seabedTile(column, row), column * size, row * size);
+      }
+    }
+  }
+
   paintCoral(ctx, x, y, size, color) {
     ctx.save();
     ctx.translate(x, y);
@@ -985,6 +1347,28 @@ class ArenaView {
     paintEllipse(ctx, x - radius * .34, y - radius * .34, radius * .2, radius * .17, "#d8fbff82");
   }
 
+  paintKelp(ctx, x, y, size, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(size, size);
+    paintEllipse(ctx, 0, 0, 32, 8, "#092e445c");
+    paintShape(ctx, "M-4 0 Q-32 -22 -18 -47 Q-12 -59 -24 -72 Q-8 -72 -8 -55 Q-8 -43 -14 -34 Q-19 -18 1 -2 Z", color, "#235f64", 1.4);
+    paintShape(ctx, "M3 1 Q-5 -25 10 -44 Q23 -59 13 -81 Q30 -75 26 -60 Q23 -46 16 -38 Q5 -24 9 0 Z", color, "#235f64", 1.4);
+    paintShape(ctx, "M10 1 Q21 -15 24 -30 Q32 -47 42 -47 Q35 -34 34 -26 Q29 -8 16 1 Z", "#4b998d", "#235f64", 1.4);
+    ctx.restore();
+  }
+
+  paintRocks(ctx, x, y, size, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(size, size);
+    paintEllipse(ctx, 0, 1, 44, 11, "#092e445c");
+    paintShape(ctx, "M-41 0 L-32 -20 L-19 -26 L-9 -21 L-5 -4 Z M-19 1 L-7 -34 L12 -43 L28 -32 L37 -4 L19 5 Z", "#326b83", "#1d4963", 1.7);
+    paintShape(ctx, "M-35 -19 L-20 -26 L-10 -21 L-25 -16 Z M-7 -34 L12 -43 L28 -32 L11 -25 L-1 -27 Z", color, null);
+    paintShape(ctx, "M26 5 L30 -9 L40 -13 L49 -6 L46 4 Z", "#508a9f", "#244f67", 1.4);
+    ctx.restore();
+  }
+
   drawSprite(sprite, x, y, scale, { facing = 1, opacity = 1, bob = 0 } = {}) {
     const ctx = this.ctx;
     const width = scale * 18;
@@ -999,17 +1383,17 @@ class ArenaView {
     ctx.restore();
   }
 
-  drawBolt(x, y, dx, dy) {
+  drawBolt(x, y, dx, dy, evolved = false) {
     const ctx = this.ctx;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(Math.atan2(dy, dx));
     const trail = ctx.createLinearGradient(-23, 0, 6, 0);
-    trail.addColorStop(0, "#f2cd7900");
-    trail.addColorStop(1, "#f2cd79bf");
+    trail.addColorStop(0, evolved ? "#acf4ff00" : "#f2cd7900");
+    trail.addColorStop(1, evolved ? "#acf4ffbf" : "#f2cd79bf");
     ctx.fillStyle = trail;
     ctx.fillRect(-23, -1.5, 26, 3);
-    ctx.fillStyle = "#fff2ad";
+    ctx.fillStyle = evolved ? "#ccfaff" : "#fff2ad";
     ctx.beginPath();
     ctx.moveTo(6, 0);
     ctx.lineTo(0, 4);
@@ -1022,12 +1406,29 @@ class ArenaView {
 
   drawEffect(effect) {
     const ctx = this.ctx;
-    if (effect.type === "aura") {
+    if (effect.type === "recovery") {
+      const progress = 1 - effect.ttl / .9;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, effect.ttl * 3);
+      ctx.font = "700 16px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.strokeStyle = "#12392d";
+      ctx.lineWidth = 3;
+      ctx.fillStyle = "#b8ffbf";
+      const label = `+${effect.amount} HP`;
+      const y = effect.y - 33 - 24 * progress;
+      ctx.strokeText(label, effect.x, y);
+      ctx.fillText(label, effect.x, y);
+      ctx.restore();
+      return;
+    }
+    const waveColors = { aura: "#b4e5c8", vortex: "#cab4ff", echo: "#87f2ff", "boss-wave": "#ff899a" };
+    if (waveColors[effect.type]) {
       const progress = 1 - effect.ttl / .42;
       ctx.save();
       ctx.globalAlpha = (1 - progress) * .9;
-      ctx.strokeStyle = "#b4e5c8";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = waveColors[effect.type];
+      ctx.lineWidth = effect.type === "aura" ? 2 : 3.5;
       ctx.beginPath();
       ctx.arc(effect.x, effect.y, effect.radius * (.38 + .62 * progress), 0, TAU);
       ctx.stroke();
@@ -1035,7 +1436,7 @@ class ArenaView {
       return;
     }
     const progress = 1 - effect.ttl / .27;
-    const colors = { hit: "#ffc87a", patrick: "#ffa3bc", squidward: "#a4e4dd", krabs: "#fe9b84" };
+    const colors = { hit: "#ffc87a", patrick: "#ffa3bc", squidward: "#a4e4dd", krabs: "#fe9b84", boss: "#ffbd88" };
     ctx.save();
     ctx.globalAlpha = 1 - progress;
     ctx.fillStyle = colors[effect.type];
@@ -1062,6 +1463,57 @@ class ArenaView {
     ctx.fillRect(-size * .62, -size * .62, size * 1.24, size * 1.24);
     ctx.fillStyle = "#ccf9ff";
     ctx.fillRect(-size * .62, -size * .62, size * .96, 2);
+    ctx.restore();
+  }
+
+  drawChest(chest, elapsed) {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(chest.x, chest.y);
+    const halo = ctx.createRadialGradient(0, 0, 3, 0, 0, 34 + Math.sin(elapsed * 4) * 3);
+    halo.addColorStop(0, "#ffdc6f9c");
+    halo.addColorStop(1, "#ffdc6f00");
+    ctx.fillStyle = halo;
+    ctx.fillRect(-40, -40, 80, 80);
+    paintShape(ctx, "M-17 -2 Q-17 -13 -11 -14 H11 Q17 -13 17 -2 V11 H-17 Z", "#aa592e", "#322742", 2);
+    paintShape(ctx, "M-16 -2 H16 V2 H-16 Z M-11 -13 H-7 V10 H-11 Z M7 -13 H11 V10 H7 Z", "#fac674", null);
+    paintShape(ctx, "M-3 -4 H3 V5 H-3 Z", "#fff2a9", "#825736", 1);
+    ctx.restore();
+  }
+
+  drawBoss(boss, elapsed, player) {
+    const ctx = this.ctx;
+    const depth = DEPTHS[boss.tier];
+    if (!this.bossSprites.has(boss.tier)) this.bossSprites.set(boss.tier, createBossSprite(depth));
+    ctx.save();
+    ctx.translate(boss.x, boss.y);
+    const glow = ctx.createRadialGradient(0, 0, 12, 0, 0, boss.radius * 2);
+    glow.addColorStop(0, `${depth.glow}6e`);
+    glow.addColorStop(1, `${depth.glow}00`);
+    ctx.fillStyle = glow;
+    const size = boss.radius * 2;
+    ctx.fillRect(-size, -size, size * 2, size * 2);
+    ctx.restore();
+    this.drawSprite(this.bossSprites.get(boss.tier), boss.x, boss.y, 5.7 + boss.tier * .17,
+      { facing: player.x >= boss.x ? 1 : -1, bob: Math.sin(elapsed * 4) * 2 });
+  }
+
+  drawBossWarning(boss) {
+    const ctx = this.ctx;
+    const charge = 1 - boss.attackIn / BOSS_WINDUP;
+    ctx.save();
+    ctx.fillStyle = `rgba(255, 108, 126, ${.12 + .18 * charge})`;
+    ctx.strokeStyle = "#ffa9b4";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.arc(boss.x, boss.y, boss.attackRadius, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(boss.x, boss.y, boss.attackRadius * charge, 0, TAU);
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -1126,15 +1578,33 @@ class ArenaView {
   }
 
   draw(run) {
-    this.ctx.drawImage(this.floor, 0, 0, this.width, this.height);
+    const ctx = this.ctx;
     if (!run) {
+      ctx.drawImage(this.floor, 0, 0, this.width, this.height);
       this.drawWelcome();
       return;
     }
 
-    const { player } = run;
-    for (const gem of run.gems) this.drawGem(gem, run.elapsed);
+    const { player, camera, boss } = run;
+    this.setDepth(run.depthIndex);
+    ctx.save();
+    ctx.translate(-camera.x, -camera.y);
+    this.drawWorldFloor(camera);
+    if (boss && boss.attackIn <= BOSS_WINDUP && isNearCamera(boss, camera, boss.attackRadius)) {
+      this.drawBossWarning(boss);
+    }
+    for (const chest of run.chests) {
+      if (isNearCamera(chest, camera, 32)) this.drawChest(chest, run.elapsed);
+    }
+    for (const gem of run.gems) {
+      if (isNearCamera(gem, camera, 4)) this.drawGem(gem, run.elapsed);
+    }
     for (const enemy of run.enemies) {
+      if (!isNearCamera(enemy, camera, 18)) continue;
+      if (enemy === boss) {
+        this.drawBoss(enemy, run.elapsed, player);
+        continue;
+      }
       const bob = Math.sin(run.elapsed * 7 + enemy.phase) * 1.6;
       this.drawSprite(this.sprites[enemy.type], enemy.x, enemy.y, 2.6,
         { facing: player.x >= enemy.x ? 1 : -1, bob });
@@ -1144,8 +1614,13 @@ class ArenaView {
     const sprite = this.sprites.spongebob[2 + Math.round(stride * 2)];
     this.drawSprite(sprite, player.x, player.y, 2.85,
       { facing: player.facing, opacity: flicker ? .53 : 1, bob: -Math.abs(stride) * 1.15 });
-    for (const bolt of run.bolts) this.drawBolt(bolt.x, bolt.y, bolt.dx, bolt.dy);
-    for (const effect of run.effects) this.drawEffect(effect);
+    for (const bolt of run.bolts) {
+      if (isNearCamera(bolt, camera, 24)) this.drawBolt(bolt.x, bolt.y, bolt.dx, bolt.dy, bolt.evolved);
+    }
+    for (const effect of run.effects) {
+      if (isNearCamera(effect, camera, 62)) this.drawEffect(effect);
+    }
+    ctx.restore();
   }
 }
 </script>
@@ -1163,6 +1638,15 @@ const kills = document.querySelector("#kills");
 const healthText = document.querySelector("#health-text");
 const healthTrack = document.querySelector(".health-track");
 const healthFill = document.querySelector("#health-fill");
+const recoveryStatus = document.querySelector("#recovery-status");
+const zoneLabel = document.querySelector("#zone-label");
+const bossHud = document.querySelector("#boss-hud");
+const bossName = document.querySelector("#boss-name");
+const bossHealth = document.querySelector("#boss-health");
+const bossTrack = document.querySelector("#boss-track");
+const bossFill = document.querySelector("#boss-fill");
+const boltName = document.querySelector("#bolt-name");
+const echoStatus = document.querySelector("#echo-status");
 const levelNumber = document.querySelector("#level-number");
 const xpTrack = document.querySelector("#xp-track");
 const xpFill = document.querySelector("#xp-fill");
@@ -1188,6 +1672,26 @@ function formatTime(seconds) {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
+function showResult(message) {
+  upgradeResult.textContent = message;
+  resultUntil = run.elapsed + 6;
+}
+
+function syncBossHud() {
+  const boss = run.boss;
+  bossHud.hidden = !boss;
+  if (!boss) return;
+
+  const name = `보스 · ${DEPTHS[boss.tier].boss}`;
+  if (bossName.textContent !== name) bossName.textContent = name;
+  const health = `${boss.health} / ${boss.maxHealth}`;
+  if (bossHealth.textContent === health) return;
+  bossHealth.textContent = health;
+  bossTrack.setAttribute("aria-valuemax", String(boss.maxHealth));
+  bossTrack.setAttribute("aria-valuenow", String(boss.health));
+  bossFill.style.width = `${boss.health / boss.maxHealth * 100}%`;
+}
+
 function syncHud() {
   const time = formatTime(run.elapsed);
   const count = String(run.kills);
@@ -1202,6 +1706,25 @@ function syncHud() {
     healthFill.style.width = `${health / maxHealth * 100}%`;
     healthFill.classList.toggle("low", health / maxHealth <= .33);
   }
+  const seconds = Math.ceil(run.nextRecovery - run.elapsed - 1e-7);
+  let recoveryLabel = `${RECOVERY.interval}초마다 +${RECOVERY.health} HP`;
+  if (health === 0) recoveryLabel = "회복 종료";
+  else if (health < maxHealth) recoveryLabel = `${seconds}초 후 +${RECOVERY.health} HP`;
+  if (recoveryStatus.textContent !== recoveryLabel) recoveryStatus.textContent = recoveryLabel;
+
+  const region = oceanRegionAt(run.player.x, run.player.y).name;
+  const depth = DEPTHS[run.depthIndex];
+  const lastLevel = (run.depthIndex + 1) * BOSS_INTERVAL;
+  const zone = `Lv. ${lastLevel - BOSS_INTERVAL + 1}–${lastLevel} ${depth.name} · ${region}`;
+  if (zoneLabel.textContent !== zone) zoneLabel.textContent = zone;
+  zoneLabel.hidden = false;
+
+  const weapon = run.evolved.has("bolt") ? ABILITIES.bolt.evolution.name : ABILITIES.bolt.name;
+  if (boltName.textContent !== weapon) boltName.textContent = weapon;
+  const echo = run.echoRank ? `심해의 메아리 Lv. ${run.echoRank}` : "";
+  if (echoStatus.textContent !== echo) echoStatus.textContent = echo;
+  echoStatus.hidden = !echo;
+  syncBossHud();
 
   const level = String(run.level);
   const capped = run.level === MAX_LEVEL;
@@ -1216,6 +1739,7 @@ function syncHud() {
     xpFill.style.width = `${xp / needed * 100}%`;
   }
   if (upgradeResult.textContent && run.elapsed >= resultUntil) upgradeResult.textContent = "";
+  if (run.notices.length) showResult(run.notices.splice(0).join(" "));
 }
 
 function setMode(nextMode) {
@@ -1254,7 +1778,13 @@ function setMode(nextMode) {
 function showLevelCards() {
   levelKicker.textContent = `레벨 ${run.level}`;
   levelTitle.textContent = "레벨업";
-  levelInstruction.textContent = "능력 하나를 선택하고 수학 문제에 정답을 맞히세요.";
+  let instruction = "능력 하나를 선택하고 수학 문제에 정답을 맞히세요.";
+  if (run.pendingBoss) {
+    instruction = run.level === MAX_LEVEL
+      ? "수학 문제를 풀고 돌아오면 마지막 보스가 등장합니다."
+      : "수학 문제를 풀고 돌아오면 이 구간의 보스가 등장합니다. 보스를 격파하면 다음 구간으로 내려갈 수 있습니다.";
+  }
+  levelInstruction.textContent = instruction;
   levelOptions.classList.remove("answers");
   const cards = run.levelUpChoices.map(id => {
     const ability = ABILITIES[id];
@@ -1274,6 +1804,10 @@ function showLevelCards() {
     const description = document.createElement("span");
     description.className = "choice-description";
     description.textContent = ability.description;
+    if (ability.evolution) {
+      const partner = ABILITIES[ability.evolution.partner].name;
+      description.textContent += ` 짝꿍은 ${partner}입니다. 둘 다 레벨 8이면 보물상자나 다음 레벨업으로 진화합니다.`;
+    }
     card.append(icon, kind, name, description);
     card.addEventListener("click", () => showQuiz(id));
     return card;
@@ -1300,10 +1834,9 @@ function showQuiz(id) {
       const correct = value === question.answer;
       if (!run.resolveLevelUp(id, correct)) return;
       const rank = run.abilities[id];
-      upgradeResult.textContent = correct
+      showResult(correct
         ? `정답! ${name} 레벨 ${rank} ${rank === 1 ? "획득" : "달성"}`
-        : `오답으로 강화 기회가 종료됐습니다. ${question.explanation}`;
-      resultUntil = run.elapsed + 6;
+        : `오답으로 강화 기회가 종료됐습니다. ${question.explanation}`);
       syncHud();
       if (run.levelUpChoices.length) showLevelCards();
       else setMode("playing");
