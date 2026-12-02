@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1e32">
+  <title>MATH survivor</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="engine.js"></script>
+  <script defer src="quiz.js"></script>
+  <script defer src="sprites.js"></script>
+  <script defer src="arena.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main class="game-shell">
+    <header class="hud">
+      <h1 class="wordmark"><span class="wordmark-icon" aria-hidden="true">Σ</span><span><strong>MATH</strong> survivor</span></h1>
+      <dl class="metrics">
+        <div class="metric"><dt>생존 시간</dt><dd id="survival-time">00:00</dd></div>
+        <div class="metric"><dt>처치</dt><dd id="kills">0</dd></div>
+        <div class="metric health">
+          <dt>체력</dt>
+          <dd><span id="health-text">100 / 100</span><span class="health-track" role="progressbar" aria-label="체력" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="health-fill"></span></span></dd>
+        </div>
+      </dl>
+      <button class="pause-button" id="pause-button" type="button" aria-label="일시 정지" title="일시 정지 (Esc)" disabled><span aria-hidden="true"></span></button>
+    </header>
+
+    <div class="experience">
+      <span class="level-label">레벨 <strong id="level-number">1</strong></span>
+      <div id="xp-track" class="xp-track" role="progressbar" aria-label="경험치" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0"><div id="xp-fill"></div></div>
+      <span id="xp-text">0 / 5 XP</span>
+    </div>
+
+    <section class="arena" aria-label="바닷속 게임 필드">
+      <canvas id="field" aria-hidden="true"></canvas>
+      <div class="arena-corner top-left" aria-hidden="true"></div>
+      <div class="arena-corner top-right" aria-hidden="true"></div>
+      <div class="arena-corner bottom-left" aria-hidden="true"></div>
+      <div class="arena-corner bottom-right" aria-hidden="true"></div>
+
+      <div class="overlay welcome" id="overlay">
+        <section class="prompt" aria-labelledby="prompt-title">
+          <div class="prompt-mark" aria-hidden="true"><span></span></div>
+          <h2 id="prompt-title">바닷속 생존</h2>
+          <p id="prompt-text">스펀지밥을 움직여 푸른 경험치 보석을 모으세요.<br>레벨업하면 수학 문제를 풀어 능력을 얻습니다.</p>
+          <button class="action-button" id="action-button" type="button">게임 시작</button>
+        </section>
+      </div>
+      <p class="upgrade-result" id="upgrade-result" role="status"></p>
+    </section>
+
+    <footer class="controls">
+      <div class="control"><span>이동</span><span class="key-group" aria-label="WASD"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span class="key-divider">또는</span><span class="key-group" aria-label="방향키"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span></div>
+      <div class="control"><span>일시 정지</span><kbd>Esc</kbd></div>
+      <div class="weapon" title="가까운 몬스터를 자동으로 공격합니다"><span class="weapon-icon" aria-hidden="true">✦</span><span>수식 탄환</span><span class="weapon-mode">자동 공격</span></div>
+    </footer>
+  </main>
+
+  <dialog class="level-dialog" id="level-dialog" aria-labelledby="level-title" aria-describedby="level-instruction">
+    <p class="level-kicker" id="level-kicker"></p>
+    <h2 id="level-title" tabindex="-1"></h2>
+    <p class="level-instruction" id="level-instruction"></p>
+    <div class="level-options" id="level-options"></div>
+  </dialog>
+</body>
+</html>
